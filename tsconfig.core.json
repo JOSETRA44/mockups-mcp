@@ -1,0 +1,26 @@
+{
+  // AGENTS.md rule 1: src/core runs in the browser, in Node and in tests, so it may only use
+  // the ECMAScript library. No "DOM" in lib and no ambient @types (node, vite/client...):
+  // touching window, document, process, Buffer or a node: module fails to typecheck here.
+  // Which packages core may import is checked by src/core/architecture.test.ts.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.core.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "types": [],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true,
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src/core"],
+  "exclude": ["src/**/*.test.ts"]
+}

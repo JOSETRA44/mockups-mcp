@@ -1,0 +1,51 @@
+# Playwright end-to-end tests in real Google Chrome: export (MP4/WebM/PNG), MCP, live sync,
+# music and web capture. They render with the real engine and take minutes, so they run on
+# demand and once a week instead of on every pull request, and they never block a merge.
+# The Android capture test stays opt-in (it needs a device) and is skipped here.
+#
+# Security: read-only token, git credentials not persisted, actions pinned to a commit SHA.
+name: E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 6 * * 1' # Mondays 06:23 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    name: Playwright (Chrome)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies (exactly as locked in package-lock.json)
+        run: npm ci
+      - name: Google Chrome
+        # GitHub's Ubuntu images ship Google Chrome; install it only if an image ever stops doing so.
+        run: |
+          command -v google-chrome || npx playwright install --with-deps chrome
+          google-chrome --version
+      - name: End-to-end tests
+        run: npx playwright test --reporter=list,html
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateChannels } from '../animation/evaluate'
 import { createProject } from '../factory'
-import { parseProject } from '../schema/project'
+import { parseProject, type Project } from '../schema/project'
 import { catalog, COMMANDS, commandSchemas, CommandError, describeProject, runBatch, runCommand, sampleScene, TEMPLATES } from './index'
 
-const fresh = () => {
+const fresh = (): Project => {
   const p = createProject('test')
   return { ...p, clips: [], tracks: [] }
 }

@@ -15,7 +15,8 @@
     "serve:dev": "node bin/unicali.mjs serve --dev",
     "mcp": "node bin/unicali.mjs mcp",
     "unicali": "node bin/unicali.mjs",
-    "docs": "tsx scripts/gen-docs.ts"
+    "docs": "tsx scripts/gen-docs.ts",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",
@@ -54,5 +55,8 @@
   },
   "bin": {
     "unicali": "bin/unicali.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

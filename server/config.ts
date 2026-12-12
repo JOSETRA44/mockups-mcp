@@ -16,15 +16,16 @@ export interface ServerConfig {
   dev: boolean
 }
 
-export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
+export function loadConfig(overrides: Partial<Omit<ServerConfig, 'host'>> = {}): ServerConfig {
   return {
-    // Loopback only: the API can read/write local files, so it must never be exposed.
-    host: '127.0.0.1',
     port: Number(process.env.UNICALI_PORT ?? 5299),
     home: resolve(process.env.UNICALI_HOME ?? join(homedir(), 'UnicaliMockups')),
     dev: process.env.UNICALI_DEV === '1',
     // Ignore explicit `undefined`s so optional CLI flags fall back to the defaults.
     ...Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined)),
+    // Loopback only, and last so no override can change it: the API reads and writes local
+    // files and drives devices, so it must never be reachable from another machine.
+    host: '127.0.0.1',
   }
 }
 

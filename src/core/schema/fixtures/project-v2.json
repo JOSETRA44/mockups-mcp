@@ -1,0 +1,314 @@
+{
+  "version": 2,
+  "id": "fixture-v2",
+  "name": "Saved project fixture",
+  "createdAt": 1765000000000,
+  "updatedAt": 1765000000000,
+  "settings": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration": 8,
+    "background": {
+      "kind": "gradient",
+      "color": "#1b1f3a",
+      "color2": "#5b3df5",
+      "angle": 160
+    },
+    "lighting": {
+      "preset": "studio",
+      "intensity": 1,
+      "environment": 1
+    }
+  },
+  "nodes": [
+    {
+      "id": "device-fa4357d1-362",
+      "type": "device",
+      "name": "Phone Pro",
+      "deviceId": "phone-pro",
+      "finishId": "natural",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "screen": {
+        "assetId": "asset-shot",
+        "fit": "cover",
+        "zoom": 1,
+        "panX": 0,
+        "panY": 0
+      }
+    },
+    {
+      "id": "camera",
+      "type": "camera",
+      "name": "Camera",
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "yaw": 0,
+      "pitch": 0,
+      "distance": 6.019436786401416,
+      "fov": 30
+    }
+  ],
+  "assets": {
+    "asset-shot": {
+      "id": "asset-shot",
+      "kind": "image",
+      "name": "grades.png",
+      "mime": "image/png",
+      "width": 1080,
+      "height": 2400,
+      "palette": [
+        "#1d1b2e",
+        "#7c5cff",
+        "#ffffff"
+      ],
+      "regions": [
+        {
+          "x": 0.5,
+          "y": 0.22,
+          "size": 0.18,
+          "w": 0.9
+        },
+        {
+          "x": 0.5,
+          "y": 0.6,
+          "size": 0.3,
+          "w": 0.9
+        }
+      ],
+      "source": {
+        "kind": "android",
+        "target": "emulator-5554",
+        "app": "com.example.app",
+        "label": "Grades",
+        "capturedAt": 1765000000000
+      }
+    },
+    "asset-take": {
+      "id": "asset-take",
+      "kind": "video",
+      "name": "scroll.mp4",
+      "mime": "video/mp4",
+      "width": 1080,
+      "height": 2400,
+      "duration": 4,
+      "trim": {
+        "in": 0.4,
+        "out": 3.6
+      },
+      "moments": [
+        1.2,
+        3.1
+      ],
+      "poster": 3.1
+    },
+    "asset-song": {
+      "id": "asset-song",
+      "kind": "audio",
+      "name": "song.mp3",
+      "mime": "audio/mpeg",
+      "width": 0,
+      "height": 0,
+      "duration": 12
+    }
+  },
+  "tracks": [],
+  "clips": [
+    {
+      "id": "id1",
+      "presetId": "hero-reveal",
+      "target": "device-fa4357d1-362",
+      "start": 0,
+      "duration": 2,
+      "params": {
+        "intensity": 1,
+        "direction": "left",
+        "ease": "product"
+      }
+    },
+    {
+      "id": "id2",
+      "presetId": "floating",
+      "target": "device-fa4357d1-362",
+      "start": 2,
+      "duration": 6,
+      "params": {
+        "intensity": 1,
+        "cycles": 1
+      }
+    },
+    {
+      "id": "id3",
+      "presetId": "push-in",
+      "target": "camera",
+      "start": 1.5,
+      "duration": 4.4,
+      "params": {
+        "amount": 0.22,
+        "ease": "easeInOut"
+      }
+    }
+  ],
+  "shots": [
+    {
+      "id": "id4",
+      "start": 0,
+      "duration": 2,
+      "kind": "angle",
+      "deviceId": null,
+      "region": {
+        "x": 0.5,
+        "y": 0.5,
+        "size": 1
+      },
+      "yaw": -32,
+      "pitch": 10,
+      "fill": 0.58,
+      "move": "drift",
+      "moveAmount": 0.5,
+      "transition": 0.9,
+      "ease": "product"
+    },
+    {
+      "id": "id5",
+      "start": 2,
+      "duration": 2,
+      "kind": "focus",
+      "deviceId": null,
+      "region": {
+        "x": 0.5,
+        "y": 0.22,
+        "size": 0.18,
+        "w": 0.9
+      },
+      "yaw": 0,
+      "pitch": 0,
+      "fill": 0.62,
+      "move": "drift",
+      "moveAmount": 0.3,
+      "transition": 0.7,
+      "ease": "product"
+    },
+    {
+      "id": "id6",
+      "start": 4,
+      "duration": 2,
+      "kind": "focus",
+      "deviceId": null,
+      "region": {
+        "x": 0.5,
+        "y": 0.35,
+        "size": 0.4,
+        "w": 0.95
+      },
+      "yaw": 0,
+      "pitch": 0,
+      "fill": 0.62,
+      "move": "drift",
+      "moveAmount": 0.3,
+      "transition": 0.7,
+      "ease": "product",
+      "media": {
+        "assetId": "asset-take",
+        "from": 0.4,
+        "speed": 1,
+        "fitTake": true
+      }
+    },
+    {
+      "id": "id7",
+      "start": 6,
+      "duration": 2,
+      "kind": "hero",
+      "deviceId": null,
+      "region": {
+        "x": 0.5,
+        "y": 0.5,
+        "size": 1
+      },
+      "yaw": 0,
+      "pitch": 0,
+      "fill": 0.62,
+      "move": "push",
+      "moveAmount": 0.25,
+      "transition": 0.8,
+      "ease": "product"
+    }
+  ],
+  "music": {
+    "assetId": "asset-song",
+    "offset": 0,
+    "volume": 1,
+    "fadeIn": 0,
+    "fadeOut": 1.5,
+    "analysis": {
+      "analyzer": "fixture",
+      "duration": 12,
+      "bpm": 120,
+      "beats": [
+        0,
+        0.5,
+        1,
+        1.5,
+        2,
+        2.5,
+        3,
+        3.5,
+        4,
+        4.5,
+        5,
+        5.5,
+        6,
+        6.5,
+        7,
+        7.5,
+        8,
+        8.5,
+        9,
+        9.5,
+        10,
+        10.5,
+        11,
+        11.5
+      ],
+      "bars": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10
+      ],
+      "sections": [
+        {
+          "start": 0,
+          "end": 4,
+          "energy": 0.3,
+          "label": "intro"
+        },
+        {
+          "start": 4,
+          "end": 12,
+          "energy": 0.9,
+          "label": "peak"
+        }
+      ]
+    },
+    "accents": "subtle"
+  }
+}

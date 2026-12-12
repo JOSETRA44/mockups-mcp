@@ -4,8 +4,12 @@ import { getPreset } from './presets/registry'
 import { defaultParams } from './presets/types'
 import { PROJECT_VERSION, type Clip, type DeviceNode, type Project } from './schema/project'
 
+// Web Crypto exists in browsers and in Node, but it is not part of the plain ES library that
+// core is typed against (tsconfig.core.json), so it is feature-detected through a narrow type.
+const webCrypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
+
 export const uid = () =>
-  (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).slice(0, 12)
+  (webCrypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).slice(0, 12)
 
 export interface FormatPreset {
   id: string

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { loadConfig } from './config'
 import { startServer, type UnicaliServer } from './http'
+import { Workspace } from './workspace'
 
 let server: UnicaliServer
 let home: string
@@ -178,6 +179,16 @@ describe('revisions', () => {
     // Regression: every response used to carry the final revision (7,7,7,...).
     expect(outs.map((o) => o.body.revision).sort((x, y) => x - y)).toEqual([2, 3, 4, 5, 6, 7])
     const devices = (await json(call('GET', `/api/projects/${id}`))).body.project.nodes.filter((n: { type: string }) => n.type === 'device')
+    expect(devices.length).toBe(7)
+  })
+
+  it('concurrent commands on a project not loaded yet (e.g. after a restart) all land', async () => {
+    // Written by another Workspace on the same home, so the server has never read it.
+    const { project } = await new Workspace(home).create('cold')
+    const outs = await Promise.all(Array.from({ length: 6 }, () => json(call('POST', `/api/projects/${project.id}/commands`, { body: { command: 'add_device', args: {} } }))))
+    // Regression: each request loaded its own copy of project.json and the last save won.
+    expect(outs.map((o) => o.body.revision).sort((x, y) => x - y)).toEqual([2, 3, 4, 5, 6, 7])
+    const devices = (await json(call('GET', `/api/projects/${project.id}`))).body.project.nodes.filter((n: { type: string }) => n.type === 'device')
     expect(devices.length).toBe(7)
   })
 })

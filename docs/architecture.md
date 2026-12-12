@@ -119,6 +119,12 @@ src/core/capture/ steps (zod), UI tree parsing + target resolution, motion trim 
 - The server's `Workspace` keeps one in-memory entry per project (document, revision, 50-step
   history), writes atomically (tmp + rename), and emits change events to WebSocket subscribers.
   Conflict policy: last writer wins; revisions let clients detect remote changes.
+- Operations that read the document and write it back (`exec` for commands and imports, `put`,
+  undo/redo) run one at a time per project, in arrival order, so concurrent commands (parallel
+  MCP tool calls, CLI + agent) never drop each other: each sees the result of the one before it
+  and each response carries the revision of its own change. A whole-document `PUT` (what the
+  editor sends) is still last writer wins: it replaces whatever came before it. Different
+  projects do not wait for each other.
 
 ## Rendering
 

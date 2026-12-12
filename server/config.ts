@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -5,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 /** Repository root (server/ lives one level below it). */
 export const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-export const VERSION = '0.2.0'
+/** package.json is the single source of the version reported by /api/health and the MCP server. */
+export const VERSION: string = JSON.parse(readFileSync(join(APP_ROOT, 'package.json'), 'utf8')).version
 
 export interface ServerConfig {
   host: string

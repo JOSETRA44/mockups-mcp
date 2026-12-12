@@ -122,7 +122,7 @@ the editor works on its own origin and through the `npm run dev` proxy.
 | `PUT /api/projects/:id` | `{ project, origin? }` → `{ project, revision }` (replace; last writer wins) |
 | `DELETE /api/projects/:id` | → `{ ok }` |
 | `GET /api/projects/:id/describe` | → compact summary with clip ids |
-| `POST /api/projects/:id/commands` | `{ command, args }` or `{ batch: [{ command, args }] }` → `{ revision, result, summary }` |
+| `POST /api/projects/:id/commands` | `{ command, args }` or `{ batch: [{ command, args }] }` → `{ revision, result, summary }` (concurrent calls are applied one after another; none is lost) |
 | `POST /api/projects/:id/undo` · `/redo` | → `{ revision, summary }` (server-side history, 50 steps) |
 | `POST /api/projects/:id/sample` | `{ times: number[] }` → resolved camera/device poses |
 | `POST /api/projects/:id/import` | `{ path, deviceId?, assign?, name? }` → `{ asset, revision }` |

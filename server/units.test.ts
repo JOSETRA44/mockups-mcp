@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { browserAccessDenial, isLoopbackHost, isLoopbackOrigin } from './access'
-import { loadConfig, type ServerConfig } from './config'
+import { APP_ROOT, loadConfig, VERSION, type ServerConfig } from './config'
 import { staticPath } from './http'
 import { parseRange } from './range'
 
@@ -74,5 +75,14 @@ describe('server config', () => {
     expect(loadConfig().host).toBe('127.0.0.1')
     const sneaky = { host: '0.0.0.0', port: 1234 } as Partial<ServerConfig>
     expect(loadConfig(sneaky)).toMatchObject({ host: '127.0.0.1', port: 1234 })
+  })
+})
+
+describe('version', () => {
+  it('the server reports the package.json version (one source, no drift)', () => {
+    // Regression: package.json said 0.0.0 while /api/health and the MCP server said 0.2.0.
+    const pkg = JSON.parse(readFileSync(join(APP_ROOT, 'package.json'), 'utf8'))
+    expect(VERSION).toBe(pkg.version)
+    expect(VERSION).not.toBe('0.0.0')
   })
 })

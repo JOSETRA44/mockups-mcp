@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, extname, join, sep } from 'node:path'
 import { runCommand, type CommandContext } from '../src/core/commands'
 import { addAssetToProject } from '../src/core/commands/assets'
 import { createProject, uid } from '../src/core/factory'
@@ -39,6 +39,8 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
   private entries = new Map<string, Entry>()
   private assetIndex = new Map<string, string>()
   private writeQueue = new Map<string, Promise<void>>()
+  /** Tail of each project's queue of read-modify-write operations (see `serial`). */
+  private locks = new Map<string, Promise<unknown>>()
   /**
    * Optional media analysis (palette for images/videos, beats for songs), provided by the
    * server through the headless renderer so agents get the same analysis as the editor.
@@ -91,6 +93,10 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
     const file = join(this.projectDir(id), 'project.json')
     if (!existsSync(file)) throw new NotFoundError(`No project "${id}". Use list_projects or create_project.`)
     const project = parseProject(JSON.parse(await readFile(file, 'utf8')))
+    // Another request may have loaded (and edited) the project while we were reading: keep its
+    // entry, or its edits and revision would be silently replaced by the copy on disk.
+    const existing = this.entries.get(id)
+    if (existing) return existing
     const entry: Entry = { project, revision: 1, history: [], future: [] }
     this.entries.set(id, entry)
     return entry
@@ -110,7 +116,11 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
    * Replaces the project document. Last writer wins; the revision lets clients detect
    * that someone else (often an agent) changed the project since they last synced.
    */
-  async put(id: string, project: Project, origin: string, opts: { recordHistory?: boolean } = {}) {
+  put(id: string, project: Project, origin: string, opts: { recordHistory?: boolean } = {}) {
+    return this.serial(id, () => this.write(id, project, origin, opts))
+  }
+
+  private async write(id: string, project: Project, origin: string, opts: { recordHistory?: boolean } = {}) {
     const parsed = parseProject(project)
     if (parsed.id !== id) throw new UnicaliError('INVALID_ARGS', `Project id mismatch: the document is "${parsed.id}", the URL says "${id}"`)
     const entry = await this.get(id).catch(() => null)
@@ -131,31 +141,50 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
   }
 
   /** Runs a core command (or batch) server-side and saves the result. */
-  async exec(id: string, fn: (p: Project, ctx: CommandContext) => { project: Project; result?: unknown }, origin = 'agent') {
-    const { project } = await this.get(id)
-    const out = fn(project, { newId: uid })
-    const saved = await this.put(id, out.project, origin)
-    return { ...saved, result: out.result }
+  exec(id: string, fn: (p: Project, ctx: CommandContext) => { project: Project; result?: unknown }, origin = 'agent') {
+    return this.serial(id, async () => {
+      const { project } = await this.get(id)
+      const out = fn(project, { newId: uid })
+      const saved = await this.write(id, out.project, origin)
+      return { ...saved, result: out.result }
+    })
+  }
+
+  /**
+   * Runs read-modify-write operations on one project one after another. Without it two
+   * commands arriving together (parallel MCP tool calls, editor + agent) both read the same
+   * version and the second save silently drops the first one's edit.
+   */
+  private serial<T>(id: string, op: () => Promise<T>): Promise<T> {
+    const run = (this.locks.get(id) ?? Promise.resolve()).then(op)
+    const tail = run.catch(() => {})
+    this.locks.set(id, tail)
+    void tail.then(() => { if (this.locks.get(id) === tail) this.locks.delete(id) })
+    return run
   }
 
   async undo(id: string, origin = 'agent') { return this.step(id, 'undo', origin) }
   async redo(id: string, origin = 'agent') { return this.step(id, 'redo', origin) }
 
-  private async step(id: string, dir: 'undo' | 'redo', origin: string) {
-    await this.get(id)
-    const e = this.entries.get(id)!
-    const from = dir === 'undo' ? e.history : e.future
-    const to = dir === 'undo' ? e.future : e.history
-    const prev = from.pop()
-    if (!prev) throw new UnicaliError('CONFLICT', `Nothing to ${dir}.`)
-    to.push(e.project)
-    return this.put(id, prev, origin, { recordHistory: false })
+  private step(id: string, dir: 'undo' | 'redo', origin: string) {
+    return this.serial(id, async () => {
+      await this.get(id)
+      const e = this.entries.get(id)!
+      const from = dir === 'undo' ? e.history : e.future
+      const to = dir === 'undo' ? e.future : e.history
+      const prev = from.pop()
+      if (!prev) throw new UnicaliError('CONFLICT', `Nothing to ${dir}.`)
+      to.push(e.project)
+      return this.write(id, prev, origin, { recordHistory: false })
+    })
   }
 
   async delete(id: string) {
     await this.get(id)
     this.entries.delete(id)
-    for (const [aid, path] of this.assetIndex) if (path.startsWith(this.projectDir(id))) this.assetIndex.delete(aid)
+    // Trailing separator: deleting project "abc" must not forget the assets of "abc-2".
+    const dir = this.projectDir(id) + sep
+    for (const [aid, path] of this.assetIndex) if (path.startsWith(dir)) this.assetIndex.delete(aid)
     await rm(this.projectDir(id), { recursive: true, force: true })
     this.emit('deleted', id)
   }
@@ -192,9 +221,10 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
     }) : {}
     const { analysis, ...visual } = extra
     asset = { ...asset, ...stripEmpty(visual), ...(opts.extra ?? {}) }
-    const { project } = await this.get(id)
-    const saved = await this.put(id, addAssetToProject(project, asset, { ...opts, analysis }), origin)
-    return { asset, analysis: analysis ?? null, ...saved }
+    // Through exec so the asset is added to the project as it is *now*: analysis can take
+    // seconds, and edits made meanwhile must not be overwritten.
+    const saved = await this.exec(id, (project) => ({ project: addAssetToProject(project, asset, { ...opts, analysis }) }), origin)
+    return { asset, analysis: analysis ?? null, project: saved.project, revision: saved.revision }
   }
 
   assetPath(assetId: string) {

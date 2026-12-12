@@ -7,6 +7,7 @@ import { addAssetToProject } from '../src/core/commands/assets'
 import { createProject, uid } from '../src/core/factory'
 import { parseProject, type Asset, type MusicAnalysis, type Project, type ScreenRegion } from '../src/core/schema/project'
 import { MEDIA_TYPES, probeFile } from './probe'
+import { NotFoundError, UnicaliError } from './errors'
 
 export interface ProjectChange {
   projectId: string
@@ -111,7 +112,7 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
    */
   async put(id: string, project: Project, origin: string, opts: { recordHistory?: boolean } = {}) {
     const parsed = parseProject(project)
-    if (parsed.id !== id) throw new Error('Project id mismatch')
+    if (parsed.id !== id) throw new UnicaliError('INVALID_ARGS', `Project id mismatch: the document is "${parsed.id}", the URL says "${id}"`)
     const entry = await this.get(id).catch(() => null)
     const e: Entry = (entry as Entry | null) ?? { project: parsed, revision: 0, history: [], future: [] }
     if (opts.recordHistory !== false && entry) {
@@ -120,11 +121,13 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
       e.future = []
     }
     e.project = parsed
-    e.revision += 1
+    // Read the revision now: by the time the write below resolves, concurrent changes may
+    // have bumped e.revision further, and each caller must learn the revision of *its* change.
+    const revision = (e.revision += 1)
     this.entries.set(id, e)
     await this.persist(parsed)
-    this.emit('change', { projectId: id, project: parsed, revision: e.revision, origin })
-    return { project: parsed, revision: e.revision }
+    this.emit('change', { projectId: id, project: parsed, revision, origin })
+    return { project: parsed, revision }
   }
 
   /** Runs a core command (or batch) server-side and saves the result. */
@@ -144,7 +147,7 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
     const from = dir === 'undo' ? e.history : e.future
     const to = dir === 'undo' ? e.future : e.history
     const prev = from.pop()
-    if (!prev) throw new Error(`Nothing to ${dir}.`)
+    if (!prev) throw new UnicaliError('CONFLICT', `Nothing to ${dir}.`)
     to.push(e.project)
     return this.put(id, prev, origin, { recordHistory: false })
   }
@@ -162,9 +165,9 @@ export class Workspace extends EventEmitter<{ change: [ProjectChange]; deleted: 
     await this.get(id)
     const st = await stat(sourcePath).catch(() => null)
     if (!st?.isFile()) throw new NotFoundError(`File not found: ${sourcePath}`)
-    if (st.size > 4 * 1024 ** 3) throw new Error('File larger than 4 GB.')
+    if (st.size > 4 * 1024 ** 3) throw new UnicaliError('TOO_LARGE', 'File larger than 4 GB.')
     const ext = extname(sourcePath).toLowerCase()
-    if (!MEDIA_TYPES[ext]) throw new Error(`Unsupported file type "${ext}". Supported: ${Object.keys(MEDIA_TYPES).join(' ')}`)
+    if (!MEDIA_TYPES[ext]) throw new UnicaliError('INVALID_ARGS', `Unsupported file type "${ext}". Supported: ${Object.keys(MEDIA_TYPES).join(' ')}`)
     const info = await probeFile(sourcePath)
     const assetId = `asset-${uid()}`
     const dir = join(this.projectDir(id), 'assets')
@@ -226,13 +229,6 @@ export interface MediaExtras {
 
 const stripEmpty = <T extends object>(o: T): Partial<T> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0))) as Partial<T>
-
-export class NotFoundError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'NotFoundError'
-  }
-}
 
 /** Project ids become folder names: refuse anything that could escape the workspace. */
 function safeId(id: string) {

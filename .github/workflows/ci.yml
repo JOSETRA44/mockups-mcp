@@ -1,0 +1,64 @@
+# Continuous integration for every push and pull request.
+#
+# One job per supported Node line (package.json "engines": >=22.12), each running:
+#   lint → typecheck (app, server, scripts, pure core, tests) → unit + server tests → build
+#   → smoke test of the real entry point (CLI + MCP handshake over stdio, no browser)
+#   → generated reference docs are up to date.
+#
+# The Playwright end-to-end suite needs real Chrome and takes minutes, so it lives in
+# e2e.yml (manual + weekly) and never blocks a merge.
+#
+# Security: read-only token, git credentials not persisted, actions pinned to a commit SHA
+# (the tag is in the comment).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    env:
+      # Nothing in this job opens a browser; never download one.
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install dependencies (exactly as locked in package-lock.json)
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit and server tests
+        run: npm test
+      - name: Build the editor
+        run: npm run build
+      - name: Smoke test the CLI and the MCP server
+        run: npm run smoke
+      - name: Generated reference docs are up to date
+        run: |
+          npm run docs
+          if ! git diff --exit-code -- docs/reference .claude/skills/unicali-mockups/references; then
+            echo "::error::docs/reference or the skill references are stale. Run 'npm run docs' and commit the result."
+            exit 1
+          fi

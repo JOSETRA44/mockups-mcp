@@ -26,7 +26,7 @@ export default defineConfig({
     proxy: process.env.UNICALI_API === 'off' ? undefined : { '/api': { target: process.env.UNICALI_API ?? 'http://127.0.0.1:5299', ws: true } },
   },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'server/**/*.test.ts'],
     environment: 'node',
   },
 })

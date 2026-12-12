@@ -104,7 +104,7 @@ async function isUnicali(url: string) {
  * Connects to a running Unicali server, or starts one in-process. Reusing a running
  * server means an editor tab open on it sees agent edits live.
  */
-export async function connect(opts: { autostart?: boolean; config?: Partial<ServerConfig> } = {}) {
+export async function connect(opts: { autostart?: boolean; config?: Partial<Omit<ServerConfig, 'host'>> } = {}) {
   const config = loadConfig(opts.config)
   const url = baseUrl(config)
   if (await isUnicali(url)) return { client: new UnicaliClient(url), server: null }

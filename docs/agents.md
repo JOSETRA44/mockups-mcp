@@ -101,7 +101,16 @@ Every CLI command auto-starts a server when none is running.
 
 ## 4. HTTP API
 
-All JSON, loopback only. Errors: `{ "error": { "code", "message" } }` with 400/404/409/500.
+All JSON, loopback only. Errors: `{ "error": { "code", "message" } }`. Mistakes by the caller
+carry a code and a 4xx status — `INVALID_ARGS`/`BAD_JSON` 400, `FORBIDDEN` 403, `NOT_FOUND` 404,
+`CONFLICT` 409 (e.g. nothing to undo), `TOO_LARGE` 413 — and `INTERNAL` 500 means a bug or an
+environment failure (no Chrome, adb missing…).
+
+Browsers are held to the same boundary as other machines: a request whose `Host` is not
+127.0.0.1 / localhost, or that carries an `Origin` from anywhere else, gets 403. That stops web
+pages (including pages being captured) from driving the API through your browser (cross-site
+requests, DNS rebinding). Scripts, the CLI and the MCP server send no `Origin` and are unaffected;
+the editor works on its own origin and through the `npm run dev` proxy.
 
 | Method & path | Body → response |
 |---|---|

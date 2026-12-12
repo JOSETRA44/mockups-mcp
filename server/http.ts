@@ -2,7 +2,7 @@ import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
-import { dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path'
+import { dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { ZodError } from 'zod'
@@ -16,22 +16,15 @@ import { MEDIA_TYPES } from './probe'
 import { Renderer, type ExportRequest } from './renderer'
 import { CaptureHub } from './capture/hub'
 import { StepSchema } from '../src/core/capture/steps'
-import { NotFoundError, Workspace } from './workspace'
+import { Workspace } from './workspace'
+import { UnicaliError } from './errors'
+import { browserAccessDenial } from './access'
+import { parseRange } from './range'
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm',
   ...Object.fromEntries(Object.entries(MEDIA_TYPES).map(([k, v]) => [k, v.mime])),
-}
-
-class HttpError extends Error {
-  readonly status: number
-  readonly code: string
-  constructor(status: number, code: string, message: string) {
-    super(message)
-    this.status = status
-    this.code = code
-  }
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -44,36 +37,54 @@ async function readJson(req: IncomingMessage, limit = 64 * 1024 * 1024): Promise
   let size = 0
   for await (const c of req) {
     size += c.length
-    if (size > limit) throw new HttpError(413, 'TOO_LARGE', 'Request body too large')
+    if (size > limit) throw new UnicaliError('TOO_LARGE', 'Request body too large')
     chunks.push(c)
   }
   if (!size) return {}
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'))
   } catch {
-    throw new HttpError(400, 'BAD_JSON', 'Body is not valid JSON')
+    throw new UnicaliError('BAD_JSON', 'Body is not valid JSON')
   }
 }
 
-function toHttpError(err: unknown): HttpError {
-  if (err instanceof HttpError) return err
+function toHttpError(err: unknown): { status: number; code: string; message: string } {
+  if (err instanceof UnicaliError) return { status: err.status, code: err.code, message: err.message }
   if (err instanceof CommandError) {
     const status = err.code === 'NOT_FOUND' ? 404 : err.code === 'CONFLICT' ? 409 : 400
-    return new HttpError(status, err.code, err.message)
+    return { status, code: err.code, message: err.message }
   }
-  if (err instanceof NotFoundError) return new HttpError(404, 'NOT_FOUND', err.message)
-  if (err instanceof ZodError) return new HttpError(400, 'INVALID_ARGS', err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
-  return new HttpError(500, 'INTERNAL', (err as Error)?.message ?? String(err))
+  if (err instanceof ZodError) return { status: 400, code: 'INVALID_ARGS', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') }
+  return { status: 500, code: 'INTERNAL', message: (err as Error)?.message ?? String(err) }
+}
+
+/**
+ * The file under `root` a decoded URL path points to, or null when it would leave `root`.
+ * Uses relative() rather than a string prefix: "<repo>/dist-old/x" starts with "<repo>/dist" too.
+ */
+export function staticPath(root: string, pathname: string): string | null {
+  const file = resolve(root, `.${pathname === '/' ? '/index.html' : pathname}`)
+  const rel = relative(root, file)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) ? file : null
+}
+
+/** decodeURIComponent that reports malformed escapes ("%E0%A4%A") as the caller's mistake. */
+function decodePath(part: string) {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    throw new UnicaliError('INVALID_ARGS', `Malformed percent-encoding in URL: ${part}`)
+  }
 }
 
 const EXPORT_DEFAULTS: ExportRequest = { format: 'mp4', scale: 1, fps: 30, quality: 'high', motionBlur: 1, includeAudio: true }
 
 /** Ensures an output path is absolute, has the right extension and does not clobber files unless asked. */
 async function checkOutput(path: string, ext: string, overwrite: boolean) {
-  if (!isAbsolute(path)) throw new HttpError(400, 'INVALID_ARGS', `outputPath must be absolute: ${path}`)
+  if (!isAbsolute(path)) throw new UnicaliError('INVALID_ARGS', `outputPath must be absolute: ${path}`)
   const p = normalize(path)
-  if (extname(p).toLowerCase() !== ext) throw new HttpError(400, 'INVALID_ARGS', `outputPath must end with ${ext}`)
-  if (!overwrite && existsSync(p)) throw new HttpError(409, 'CONFLICT', `File exists: ${p} (pass overwrite=true)`)
+  if (extname(p).toLowerCase() !== ext) throw new UnicaliError('INVALID_ARGS', `outputPath must end with ${ext}`)
+  if (!overwrite && existsSync(p)) throw new UnicaliError('CONFLICT', `File exists: ${p} (pass overwrite=true)`)
   await mkdir(dirname(p), { recursive: true })
   return p
 }
@@ -104,6 +115,8 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
   })
 
   const http = createServer((req, res) => {
+    const denied = browserAccessDenial(req.headers)
+    if (denied) return send(res, 403, { error: { code: 'FORBIDDEN', message: denied } })
     handle(req, res).catch((err) => {
       const e = toHttpError(err)
       if (e.status >= 500) console.error('[unicali]', err)
@@ -131,9 +144,8 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
       vite.middlewares(req, res, () => send(res, 404, { error: { code: 'NOT_FOUND', message: 'Not found' } }))
       return
     }
-    const pathname = decodeURIComponent(new URL(req.url!, url).pathname)
-    let file = resolve(dist, `.${pathname === '/' ? '/index.html' : pathname}`)
-    if (!file.startsWith(dist) || !existsSync(file) || (await stat(file)).isDirectory()) file = join(dist, 'index.html')
+    const wanted = staticPath(dist, decodePath(new URL(req.url!, url).pathname))
+    const file = wanted && existsSync(wanted) && !(await stat(wanted)).isDirectory() ? wanted : join(dist, 'index.html')
     res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' })
     createReadStream(file).pipe(res)
   }
@@ -141,13 +153,15 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
   /** Streams an asset with HTTP Range support (needed by <video> seeking). */
   async function serveAsset(req: IncomingMessage, res: ServerResponse, assetId: string) {
     const file = workspace.assetPath(assetId)
-    if (!file || !existsSync(file)) throw new HttpError(404, 'NOT_FOUND', `No asset ${assetId}`)
+    if (!file || !existsSync(file)) throw new UnicaliError('NOT_FOUND', `No asset ${assetId}`)
     const { size } = await stat(file)
     const type = MIME[extname(file).toLowerCase()] ?? 'application/octet-stream'
-    const range = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range)
-    if (range) {
-      const start = range[1] ? Number(range[1]) : 0
-      const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+    const range = parseRange(req.headers.range, size)
+    if (range === 'unsatisfiable') {
+      res.writeHead(416, { 'content-range': `bytes */${size}`, 'accept-ranges': 'bytes' })
+      res.end()
+    } else if (range) {
+      const { start, end } = range
       res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${start}-${end}/${size}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1 })
       createReadStream(file, { start, end }).pipe(res)
     } else {
@@ -158,7 +172,7 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const u = new URL(req.url!, url)
-    const parts = u.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+    const parts = u.pathname.split('/').filter(Boolean).map(decodePath)
     if (parts[0] !== 'api') return serveStatic(req, res)
     const m = req.method ?? 'GET'
     const [, a, id, b] = parts
@@ -169,7 +183,7 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
 
     if (a === 'render-jobs' && id && m === 'PUT') {
       const job = uploads.get(id)
-      if (!job) throw new HttpError(404, 'NOT_FOUND', 'Unknown render job')
+      if (!job) throw new UnicaliError('NOT_FOUND', 'Unknown render job')
       uploads.delete(id)
       try {
         await pipeline(req, createWriteStream(job.path))
@@ -182,7 +196,7 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
     }
 
     if (a === 'capture') return handleCapture(req, res, m, parts.slice(2))
-    if (a !== 'projects') throw new HttpError(404, 'NOT_FOUND', `No route ${m} ${u.pathname}`)
+    if (a !== 'projects') throw new UnicaliError('NOT_FOUND', `No route ${m} ${u.pathname}`)
 
     if (!id) {
       if (m === 'GET') return send(res, 200, { projects: await workspace.list() })
@@ -235,7 +249,7 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
         }
         case 'import': {
           // Import a file from the local disk (server and caller share the machine).
-          if (typeof body.path !== 'string') throw new HttpError(400, 'INVALID_ARGS', 'path (absolute local file path) is required')
+          if (typeof body.path !== 'string') throw new UnicaliError('INVALID_ARGS', 'path (absolute local file path) is required')
           const out = await workspace.importMedia(id, resolve(body.path), { deviceId: body.deviceId, assign: body.assign, name: body.name }, origin)
           return send(res, 200, { asset: out.asset, analysis: out.analysis, revision: out.revision })
         }
@@ -252,7 +266,7 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
                 ? [x.trim?.in ?? 0, ...(x.moments ?? []), x.trim?.out ?? x.duration ?? 0].filter((t, i, all) => all.findIndex((o) => Math.abs(o - t) < 0.3) === i).slice(0, 6)
                 : undefined,
             }))
-          if (!items.length) throw new HttpError(409, 'CONFLICT', 'The project has no screen material yet.')
+          if (!items.length) throw new UnicaliError('CONFLICT', 'The project has no screen material yet.')
           const png = await renderer.sheet(id, items, Number(body.tileWidth ?? 150))
           res.writeHead(200, { 'content-type': 'image/png', 'content-length': png.length })
           return res.end(png)
@@ -262,7 +276,7 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
           const times: number[] = Array.isArray(body.times) && body.times.length
             ? body.times.map(Number)
             : project.shots.length ? shotHoldTimes(project.shots).slice(0, 24) : [project.settings.duration / 2]
-          if (times.length > 24) throw new HttpError(400, 'INVALID_ARGS', 'At most 24 times per contact sheet')
+          if (times.length > 24) throw new UnicaliError('INVALID_ARGS', 'At most 24 times per contact sheet')
           const png = await renderer.frames(id, {
             times,
             width: Math.min(1920, Math.max(64, Number(body.width ?? (times.length > 1 ? 360 : 720)))),
@@ -300,7 +314,7 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
       // Raw upload from the editor: stores + probes the file; the editor registers it itself.
       const name = String(u.searchParams.get('name') ?? 'upload')
       const ext = extname(name).toLowerCase()
-      if (!MEDIA_TYPES[ext]) throw new HttpError(400, 'INVALID_ARGS', `Unsupported file type "${ext}"`)
+      if (!MEDIA_TYPES[ext]) throw new UnicaliError('INVALID_ARGS', `Unsupported file type "${ext}"`)
       const tmp = join(tmpdir(), `unicali-${uid()}${ext}`)
       try {
         await pipeline(req, createWriteStream(tmp))
@@ -314,14 +328,14 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
         await rm(tmp, { force: true })
       }
     }
-    throw new HttpError(404, 'NOT_FOUND', `No route ${m} ${u.pathname}`)
+    throw new UnicaliError('NOT_FOUND', `No route ${m} ${u.pathname}`)
   }
 
   /** /api/capture/... — acquisition sessions shared by the MCP tools, the CLI and the editor. */
   async function handleCapture(req: IncomingMessage, res: ServerResponse, m: string, rest: string[]) {
     const [first, sid, action] = rest
     if (first === 'targets' && m === 'GET') return send(res, 200, { targets: await capture.targets() })
-    if (first !== 'sessions') throw new HttpError(404, 'NOT_FOUND', 'No such capture route')
+    if (first !== 'sessions') throw new UnicaliError('NOT_FOUND', 'No such capture route')
     if (!sid) {
       if (m === 'GET') return send(res, 200, { sessions: capture.list() })
       if (m === 'POST') {
@@ -349,7 +363,7 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
       if (action === 'record-start') return send(res, 200, await capture.recordStart(sid))
       if (action === 'record-stop') return send(res, 200, await capture.recordStop(sid, String(body.projectId), String(body.label ?? 'Take')))
     }
-    throw new HttpError(404, 'NOT_FOUND', 'No such capture route')
+    throw new UnicaliError('NOT_FOUND', 'No such capture route')
   }
 
   // ---- Live sync -------------------------------------------------------------------
@@ -358,6 +372,12 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
   http.on('upgrade', (req, socket, head) => {
     const u = new URL(req.url!, url)
     if (u.pathname !== '/api/live') return // let Vite HMR handle its own upgrades
+    // WebSockets ignore CORS entirely: without this any web page could read and overwrite projects.
+    const denied = browserAccessDenial(req.headers)
+    if (denied) {
+      socket.end(`HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\nconnection: close\r\n\r\n${denied}`)
+      return
+    }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req))
   })
   wss.on('connection', async (ws: WebSocket, req: IncomingMessage) => {

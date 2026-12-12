@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { TakeSchema, type Step } from '../../src/core/capture/steps'
 import { describeTree } from '../../src/core/capture/uitree'
 import type { Workspace } from '../workspace'
+import { NotFoundError, UnicaliError } from '../errors'
 import { AndroidSource } from './android/source'
 import { WebSource, type FrameEncoder } from './web/source'
 import { shootTake } from './take'
@@ -37,7 +38,7 @@ export class CaptureHub {
 
   async open(kind: string, opts: OpenOptions) {
     const source = this.sources.get(kind)
-    if (!source) throw new Error(`Unknown capture source "${kind}". Available: ${[...this.sources.keys()].join(', ')}`)
+    if (!source) throw new UnicaliError('INVALID_ARGS', `Unknown capture source "${kind}". Available: ${[...this.sources.keys()].join(', ')}`)
     const session = await source.open(opts)
     this.sessions.set(session.id, session)
     return session
@@ -45,7 +46,7 @@ export class CaptureHub {
 
   get(id: string) {
     const s = this.sessions.get(id)
-    if (!s) throw new Error(`No capture session "${id}". Open one with capture_open.`)
+    if (!s) throw new NotFoundError(`No capture session "${id}". Open one with capture_open.`)
     return s
   }
 

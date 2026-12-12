@@ -9,11 +9,16 @@ To *use* Unicali to make videos, see the skill in `.claude/skills/unicali-mockup
 ```bash
 npm run dev          # editor only (local/IndexedDB mode), proxies /api to :5299 if a server runs
 npm run serve:dev    # editor + API + live sync on :5299 with HMR (use this for agent features)
-npm test             # Vitest: core + commands (fast, run after every core change)
+npm test             # Vitest: core, commands and the HTTP server (fast, run after every core change)
 npm run test:e2e     # Playwright in real Chrome: export, MCP, live sync (slower)
-npm run typecheck    # tsc -b over app, server and scripts
+npm run typecheck    # tsc -b over app, server, scripts, pure core (no DOM/Node types) and tests
+npm run lint         # oxlint
+npm run smoke        # bin/unicali.mjs end to end: CLI + MCP over stdio, no browser (after build: also dist/)
 npm run docs         # regenerate docs/reference/* and the skill's references from code
 ```
+
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, test, build, smoke and a stale-docs check on
+every push and PR, on Node 22 and 24. The Playwright suite runs in `e2e.yml` (manual + weekly).
 
 ## Architecture rules (keep these true)
 
@@ -32,6 +37,13 @@ npm run docs         # regenerate docs/reference/* and the skill's references fr
    Capture must leave devices as it found them (demo mode restored, recordings stopped, no data cleared).
 7. **Analysis results are data.** Music analysis, palettes and UI regions are computed once on
    import and stored in the document, never recomputed implicitly during evaluation.
+
+Rules 1, 3, 5 and 6 are checked in CI: `tsconfig.core.json` types `src/core` without DOM or Node;
+`src/core/architecture.test.ts` checks core's imports, that `evaluate` ignores clock and
+randomness, and that every saved document in `src/core/schema/fixtures/` still loads;
+`server/http.test.ts` checks the loopback binding and the browser access guard. A new package in
+core goes into `ALLOWED_PACKAGES` there on purpose; a breaking schema change gets a migration and
+a new `project-vN.json` fixture (old fixtures are never edited).
 
 ## Adding things
 
@@ -55,5 +67,7 @@ Details and examples: `docs/extending.md`.
 - TypeScript strict, no `any` in core. Zod schemas are the source of truth for argument types.
 - Command descriptions are written **for agents**: say units, ranges and gotchas.
 - Error messages name the bad argument and list valid options.
+- Server-side caller mistakes throw `UnicaliError(code, message)` (`server/errors.ts`); the code
+  sets the HTTP status. A plain `Error` becomes 500 INTERNAL, so reserve it for real failures.
 - Comments explain *why*, not *what*. Match the surrounding density.
 - After changing commands/presets, run `npm run docs` so the generated references stay current.

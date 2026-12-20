@@ -103,7 +103,12 @@ export function useProjectSync() {
     void pickInitialProject()
       .then((doc) => {
         if (disposed) return
-        openInEditor(doc)
+        // A brand-new project is the one already on screen, and pickInitialProject only
+        // snapshotted it before awaiting backend.create(). Edits made during that await (a
+        // click right after the page loads) are in the live state, not in `doc`; reopening
+        // `doc` would silently throw them away.
+        const current = useEditor.getState().project
+        openInEditor(current.id === doc.id ? current : doc)
         connectLive(doc.id)
       })
       .catch((err) => notify(`Could not open project: ${(err as Error).message}`, 'error'))

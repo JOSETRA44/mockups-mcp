@@ -67,10 +67,6 @@ test('import, animate, export MP4 and re-import it as a screen video', async ({ 
   await page.evaluate(() => indexedDB.deleteDatabase('unicali-mockups'))
   await page.reload()
   await expect(page.getByTestId('viewport-canvas')).toBeVisible()
-  // CI runners have no GPU: Chrome renders WebGL with SwiftShader at ~0.2–1 s per 540×960 frame
-  // (measured on ubuntu-24.04), so a 3-second scene keeps two exports well inside the budget.
-  // Frame count and duration are still checked against whatever the timeline says.
-  await page.locator('input[type=number]').first().fill('3')
 
   // Import a screenshot.
   await page.getByTestId('media-input').setInputFiles({ name: 'app.png', mimeType: 'image/png', buffer: await fakeAppScreenshot(page) })

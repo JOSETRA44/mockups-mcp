@@ -53,7 +53,9 @@ async function exportVideo(page: Page, format: 'mp4' | 'webm', out: string) {
   const dialog = page.getByRole('dialog')
   await dialog.locator('select').nth(0).selectOption(format)
   await dialog.locator('select').nth(1).selectOption('0.5') // half res keeps the test fast
-  const download = page.waitForEvent('download', { timeout: 150_000 })
+  // 156 frames at 0.25–0.9 s each in SwiftShader (no GPU on CI): 72 s for MP4, 119 s for WebM
+  // over a decoded screen video, measured on ubuntu-24.04 (run 50663075565).
+  const download = page.waitForEvent('download', { timeout: 240_000 })
   await dialog.getByRole('button', { name: 'Export', exact: true }).click()
   await (await download).saveAs(out)
   await expect(dialog.getByTestId('export-done')).toBeVisible()
@@ -61,6 +63,8 @@ async function exportVideo(page: Page, format: 'mp4' | 'webm', out: string) {
 }
 
 test('import, animate, export MP4 and re-import it as a screen video', async ({ page }, info) => {
+  // Two software-rendered exports plus a video analysis: 4.4 min measured on a CI runner.
+  test.setTimeout(420_000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
@@ -96,8 +100,9 @@ test('import, animate, export MP4 and re-import it as a screen video', async ({ 
   // Dogfood: the exported MP4 becomes the screen content (frame-exact decode path).
   await page.getByRole('button', { name: 'Media' }).click()
   await page.getByTestId('media-input').setInputFiles(mp4)
-  // The asset is listed once the take is analysed (every frame decoded), like songs in music.spec.
-  await expect(page.getByText('out.mp4')).toBeVisible({ timeout: 30_000 })
+  // The asset is listed once the take is analysed (52 frames decoded and compared): 26 s measured
+  // on a CI runner, ~0.5 s per sample without a GPU.
+  await expect(page.getByText('out.mp4')).toBeVisible({ timeout: 60_000 })
   await page.waitForTimeout(1000)
   await page.screenshot({ path: info.outputPath('03-video-on-screen.png') })
 

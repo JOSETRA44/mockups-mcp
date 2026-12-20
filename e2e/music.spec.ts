@@ -19,12 +19,13 @@ async function probe(path: string) {
 }
 
 test('human: add a song, build a story, fit it to the music, export with sound', async ({ page }, info) => {
-  // The export renders every frame of the song in software WebGL on CI (~0.2–1 s per 540×960
-  // frame, measured on ubuntu-24.04): a 12-second song (intro + loud section) keeps it ~360 frames.
-  test.setTimeout(300_000)
+  // Fitting the story gives 12 bars = 24 s = 727 frames whatever the song length. CI runners have
+  // no GPU, so every 540×960 frame is rendered by SwiftShader on the CPU: 0.2–0.65 s each with one
+  // worker (ubuntu-24.04, run 50663075565), i.e. 2.5–8 min for this export.
+  test.setTimeout(660_000)
   const dir = mkdtempSync(join(tmpdir(), 'unicali-music-'))
   const song = join(dir, 'song.wav')
-  writeSong(song, { seconds: 12, loudFromBar: 2 })
+  writeSong(song)
 
   await page.goto('/')
   await page.evaluate(() => indexedDB.deleteDatabase('unicali-mockups'))
@@ -43,7 +44,7 @@ test('human: add a song, build a story, fit it to the music, export with sound',
   await page.getByTestId('open-export').click()
   const dialog = page.getByRole('dialog')
   await dialog.locator('select').nth(1).selectOption('0.5')
-  const download = page.waitForEvent('download', { timeout: 240_000 })
+  const download = page.waitForEvent('download', { timeout: 540_000 })
   await dialog.getByRole('button', { name: 'Export', exact: true }).click()
   const out = info.outputPath('with-music.mp4')
   await (await download).saveAs(out)

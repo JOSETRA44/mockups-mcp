@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { writeSong } from './fixtures/song'
 
+const LONG_TOOL_MS = 200_000
+
 async function probe(path: string) {
   const input = new Input({ source: new BufferSource(readFileSync(path)), formats: ALL_FORMATS })
   const audio = await input.getPrimaryAudioTrack()
@@ -17,10 +19,12 @@ async function probe(path: string) {
 }
 
 test('human: add a song, build a story, fit it to the music, export with sound', async ({ page }, info) => {
-  test.setTimeout(180_000)
+  // The export renders every frame of the song in software WebGL on CI (~0.2–1 s per 540×960
+  // frame, measured on ubuntu-24.04): a 12-second song (intro + loud section) keeps it ~360 frames.
+  test.setTimeout(300_000)
   const dir = mkdtempSync(join(tmpdir(), 'unicali-music-'))
   const song = join(dir, 'song.wav')
-  writeSong(song)
+  writeSong(song, { seconds: 12, loudFromBar: 2 })
 
   await page.goto('/')
   await page.evaluate(() => indexedDB.deleteDatabase('unicali-mockups'))
@@ -39,7 +43,7 @@ test('human: add a song, build a story, fit it to the music, export with sound',
   await page.getByTestId('open-export').click()
   const dialog = page.getByRole('dialog')
   await dialog.locator('select').nth(1).selectOption('0.5')
-  const download = page.waitForEvent('download', { timeout: 150_000 })
+  const download = page.waitForEvent('download', { timeout: 240_000 })
   await dialog.getByRole('button', { name: 'Export', exact: true }).click()
   const out = info.outputPath('with-music.mp4')
   await (await download).saveAs(out)
@@ -62,7 +66,9 @@ test('agent: song + storyboard + fit to music through MCP', async ({}, info) => 
   const client = new Client({ name: 'e2e-music-agent', version: '1.0.0' })
   await client.connect(transport)
   const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const r: any = await client.callTool({ name, arguments: args })
+    // The MCP SDK gives up after 60 s by default; render_frames and export_video legitimately take
+    // longer on a CPU-only runner (the server allows 30 min for an export).
+    const r: any = await client.callTool({ name, arguments: args }, undefined, { timeout: LONG_TOOL_MS })
     const txt = r.content.find((c: any) => c.type === 'text')?.text
     if (r.isError) throw new Error(txt)
     return { json: (() => { try { return JSON.parse(txt) } catch { return txt } })(), raw: r }

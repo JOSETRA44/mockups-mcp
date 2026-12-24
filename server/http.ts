@@ -77,7 +77,7 @@ function decodePath(part: string) {
   }
 }
 
-const EXPORT_DEFAULTS: ExportRequest = { format: 'mp4', scale: 1, fps: 30, quality: 'high', motionBlur: 1, includeAudio: true }
+const EXPORT_DEFAULTS: ExportRequest = { format: 'mp4', scale: 1, fps: 30, quality: 'high', motionBlur: 1, includeAudio: true, allowSilent: false }
 
 /** Ensures an output path is absolute, has the right extension and does not clobber files unless asked. */
 async function checkOutput(path: string, ext: string, overwrite: boolean) {
@@ -301,7 +301,11 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
           try {
             const meta = await renderer.export(id, opts, `${url}/api/render-jobs/${token}`)
             await uploaded
-            return send(res, 200, { path: target, ...meta, format: opts.format })
+            // `silent` is only true when the caller passed allowSilent: say it loudly in the result too.
+            const warning = meta.silent
+              ? `The project has sound but this browser cannot encode ${opts.format === 'mp4' ? 'AAC' : 'Opus'}, so the file has NO audio (allowSilent=true). Export WebM for a file with sound.`
+              : undefined
+            return send(res, 200, { path: target, ...meta, format: opts.format, ...(warning ? { warning } : {}) })
           } catch (err) {
             uploads.delete(token)
             await rm(target, { force: true })

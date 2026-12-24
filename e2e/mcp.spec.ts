@@ -90,12 +90,15 @@ test('an agent can build and export a video through MCP', async ({}, info) => {
     expect(undo.summary.keyframeTracks.length).toBe(0) // camera path undone
     await client.callTool({ name: 'redo', arguments: {} })
 
-    const frames: any = await client.callTool({ name: 'render_frames', arguments: { times: [0.5, 2, 3.5], width: 240 } })
+    // The MCP SDK gives up after 60 s by default; rendering in software WebGL on a CPU-only runner
+    // can take longer (the server allows 30 min for an export).
+    const long = { timeout: 200_000 }
+    const frames: any = await client.callTool({ name: 'render_frames', arguments: { times: [0.5, 2, 3.5], width: 240 } }, undefined, long)
     const image = frames.content.find((c: any) => c.type === 'image')
     expect(image.mimeType).toBe('image/png')
     writeFileSync(info.outputPath('agent-sheet.png'), Buffer.from(image.data, 'base64'))
 
-    const exported = parse(await client.callTool({ name: 'export_video', arguments: { format: 'mp4', scale: 0.25 } }))
+    const exported = parse(await client.callTool({ name: 'export_video', arguments: { format: 'mp4', scale: 0.25 } }, undefined, long))
     expect(existsSync(exported.path)).toBe(true)
     const input = new Input({ source: new BufferSource(readFileSync(exported.path)), formats: ALL_FORMATS })
     const track = (await input.getPrimaryVideoTrack())!

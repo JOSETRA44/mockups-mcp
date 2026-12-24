@@ -9,6 +9,7 @@ import type { Project } from '@/core/schema/project'
 import { Engine } from '@/engine/Engine'
 import { AssetSourceProvider } from '@/engine/sources/sources'
 import { mixdown } from '@/media/audio'
+import { planSoundtrack, soundtrackCodec, wantsSoundtrack, type SoundtrackPlan } from './audioPlan'
 
 export type ExportFormat = 'mp4' | 'webm' | 'png'
 export type ExportQuality = 'standard' | 'high' | 'max'
@@ -22,6 +23,11 @@ export interface ExportOptions {
   /** Sub-frames per frame for motion blur (1 = off). */
   motionBlur: number
   includeAudio: boolean
+  /**
+   * The project has sound the browser cannot encode (AAC for MP4 on Chrome/Chromium for Linux):
+   * false (default) fails before rendering; true knowingly exports a file without audio.
+   */
+  allowSilent?: boolean
   /** When given, the file is streamed to disk instead of being held in memory. */
   fileHandle?: FileSystemFileHandle
 }
@@ -30,6 +36,10 @@ export interface ExportResult {
   blob: Blob | null
   filename: string
   codec: string
+  /** Audio codec in the file, or null when it has no sound track. */
+  audio: string | null
+  /** The project had sound that was left out because the caller accepted a silent file. */
+  silent: boolean
   frames: number
   seconds: number
 }
@@ -46,6 +56,20 @@ const even = (n: number) => Math.max(2, Math.round(n / 2) * 2)
 
 export function outputSize(project: Project, scale: number) {
   return { width: even(project.settings.width * scale), height: even(project.settings.height * scale) }
+}
+
+/** Can this browser encode the soundtrack codec of the format (AAC for MP4, Opus for WebM)? */
+export async function canEncodeSoundtrack(format: ExportFormat): Promise<boolean> {
+  const codec = soundtrackCodec(format)
+  if (!codec) return true
+  return canEncodeAudio(codec as AudioCodec, { numberOfChannels: 2, sampleRate: 48000 }).catch(() => false)
+}
+
+/** What an export of this project would do with sound in this browser (UI warning and fail-fast). */
+export async function previewSoundtrack(project: Project, opts: Pick<ExportOptions, 'format' | 'includeAudio'>) {
+  const wanted = wantsSoundtrack(project, opts.includeAudio) && soundtrackCodec(opts.format) !== null
+  const canEncode = wanted ? await canEncodeSoundtrack(opts.format) : true
+  return { wanted, canEncode, codec: soundtrackCodec(opts.format) }
 }
 
 export function exportSupport() {
@@ -86,6 +110,15 @@ export async function exportProject(project: Project, opts: ExportOptions, cb: E
   const transparent = project.settings.background.kind === 'transparent'
   const started = performance.now()
 
+  // Decide the sound before spending minutes rendering frames: a missing encoder must not turn
+  // into a silent file by accident.
+  const plan = planSoundtrack(project, {
+    format: opts.format,
+    includeAudio: opts.includeAudio,
+    allowSilent: !!opts.allowSilent,
+    canEncode: (await previewSoundtrack(project, opts)).canEncode,
+  })
+
   const canvas = new OffscreenCanvas(width, height)
   const engine = new Engine({ canvas, width, height, preserveDrawingBuffer: true })
   const provider = new AssetSourceProvider('exact')
@@ -112,7 +145,7 @@ export async function exportProject(project: Project, opts: ExportOptions, cb: E
   try {
     if (opts.format === 'png') {
       const blob = await exportPngSequence(total, renderFrame, canvas, checkAbort, cb.onProgress)
-      return { blob, filename: `${base}-png.zip`, codec: 'png', frames: total, seconds: (performance.now() - started) / 1000 }
+      return { blob, filename: `${base}-png.zip`, codec: 'png', audio: null, silent: false, frames: total, seconds: (performance.now() - started) / 1000 }
     }
 
     const bitrate = Math.round(width * height * fps * BPP[opts.quality])
@@ -141,7 +174,7 @@ export async function exportProject(project: Project, opts: ExportOptions, cb: E
       alpha: keepAlpha ? 'keep' : 'discard',
     })
     output.addVideoTrack(video, { frameRate: fps, canBeTransparent: keepAlpha })
-    const audio = await prepareSoundtrack(project, output, opts.format, opts.includeAudio)
+    const audio = await prepareSoundtrack(project, output, plan, opts.includeAudio)
 
     await output.start()
     // Audio is fed concurrently: the muxer interleaves tracks and applies backpressure.
@@ -168,6 +201,8 @@ export async function exportProject(project: Project, opts: ExportOptions, cb: E
       blob,
       filename: `${base}${format.fileExtension}`,
       codec,
+      audio: audio?.codec ?? null,
+      silent: plan.kind === 'silent',
       frames: total,
       seconds: (performance.now() - started) / 1000,
     }
@@ -179,20 +214,18 @@ export async function exportProject(project: Project, opts: ExportOptions, cb: E
 
 /**
  * The soundtrack: the song (offset, volume, fades) mixed with screen-recording audio, rendered
- * offline and encoded (AAC in MP4, Opus in WebM). Returns null when there is nothing to hear.
+ * offline and encoded (AAC in MP4, Opus in WebM). Returns null when the plan has nothing to
+ * encode; whether silence was acceptable was already decided by `planSoundtrack`.
  */
-async function prepareSoundtrack(project: Project, output: Output, format: ExportFormat, includeRecordingAudio: boolean) {
-  if (!project.music && !includeRecordingAudio) return null
-  const codec: AudioCodec = format === 'mp4' ? 'aac' : 'opus'
-  if (!(await canEncodeAudio(codec, { numberOfChannels: 2, sampleRate: 48000 }))) {
-    console.warn(`[export] this browser cannot encode ${codec}; exporting without audio`)
-    return null
-  }
+async function prepareSoundtrack(project: Project, output: Output, plan: SoundtrackPlan, includeRecordingAudio: boolean) {
+  if (plan.kind !== 'encode') return null
+  const codec: AudioCodec = plan.codec
   const buffer = await mixdown(project, { includeRecordingAudio, sampleRate: 48000 })
   if (!buffer) return null
   const source = new AudioBufferSource({ codec, quality: new Quality({ bitrate: 192_000 }) })
   output.addAudioTrack(source)
   return {
+    codec,
     async feed() {
       await source.add(buffer)
       source.close()

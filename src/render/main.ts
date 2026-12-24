@@ -87,7 +87,7 @@ async function exportTo(projectId: string, opts: Omit<ExportOptions, 'fileHandle
   if (!result.blob) throw new Error('Export produced no data')
   const res = await fetch(uploadUrl, { method: 'PUT', body: result.blob })
   if (!res.ok) throw new Error(`Upload failed: ${res.status} ${await res.text()}`)
-  return { filename: result.filename, codec: result.codec, frames: result.frames, seconds: result.seconds, bytes: result.blob.size }
+  return { filename: result.filename, codec: result.codec, audio: result.audio, silent: result.silent, frames: result.frames, seconds: result.seconds, bytes: result.blob.size }
 }
 
 /** Media intelligence for server-side imports: same code as the editor uses. */

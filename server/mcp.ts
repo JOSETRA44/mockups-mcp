@@ -223,7 +223,9 @@ export async function runMcpServer() {
     title: 'Export video',
     description:
       'Renders the full animation to a file. mp4 = H.264 (ads, social); webm = VP9 with alpha when the background is transparent; png = zipped PNG sequence. ' +
-      'Default location: <workspace>/projects/<id>/renders/. Returns the file path. Long/4K exports can take minutes.',
+      'Default location: <workspace>/projects/<id>/renders/. Returns the file path and `audio` (the codec in the file, null = no sound track). Long/4K exports can take minutes. ' +
+      'MP4 sound is AAC, which Chrome/Chromium on Linux cannot encode: if the project has music or recording audio there, the export FAILS fast with NO_AUDIO_ENCODER instead of writing a silent MP4. ' +
+      'Then either export format "webm" (Opus sound works there) or pass allowSilent=true to knowingly get an MP4 without sound (the result then carries `silent: true` and a `warning`).',
     inputSchema: {
       projectId,
       format: z.enum(['mp4', 'webm', 'png']).default('mp4'),
@@ -231,7 +233,8 @@ export async function runMcpServer() {
       fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]).optional(),
       quality: z.enum(['standard', 'high', 'max']).default('high'),
       motionBlur: z.number().int().min(1).max(16).default(1).describe('Sub-frames per frame (1 = off, 4–8 = cinematic)'),
-      includeAudio: z.boolean().default(true),
+      includeAudio: z.boolean().default(true).describe('Mix in the audio of screen recordings (the song is always included)'),
+      allowSilent: z.boolean().default(false).describe('Accept an MP4/WebM without sound when this machine cannot encode the audio codec; otherwise the export fails with NO_AUDIO_ENCODER'),
       outputPath: z.string().optional().describe('Absolute path with the right extension (.mp4/.webm/.zip)'),
       overwrite: z.boolean().default(false),
     },

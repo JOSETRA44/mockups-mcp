@@ -105,6 +105,12 @@ const en = {
     unsupported: 'This browser lacks WebCodecs video encoding. Use a recent Chrome, Edge, Safari or Firefox.',
     transparentHint: 'Transparent background is preserved in WebM and PNG. MP4 has no alpha channel.',
     failed: 'Export failed: {{message}}',
+    noAudioTitle: 'This browser cannot encode {{codec}} sound for {{format}}',
+    noAudioMp4: 'The song would be missing from the MP4 (Chrome and Chromium on Linux have no AAC encoder). Use Chrome on Windows/macOS, Edge or Safari for an MP4 with sound.',
+    noAudioWebm: 'The song would be missing from the WebM. Try another browser.',
+    noAudioSwitch: 'Switch to WebM (keeps the sound)',
+    noAudioSilent: 'Export {{format}} without sound anyway',
+    silentDone: 'No sound track: this browser cannot encode {{codec}}.',
   },
 }
 

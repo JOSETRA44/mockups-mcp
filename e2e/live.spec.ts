@@ -19,7 +19,10 @@ test('editor and agent edit the same project live', async ({ page }) => {
   test.setTimeout(120_000)
   const { project } = await api.createProject('Live test')
   await page.goto(`${server.url}/?project=${project.id}`)
-  await expect(page.getByTestId('sync-badge')).toContainText('Live')
+  // "Reconnecting…" is the badge's state until the project is loaded and the socket opens. This
+  // server runs its own Vite middleware, which transforms the whole editor cold on first load:
+  // ~10 s on a CI runner (measured), past the 5 s default.
+  await expect(page.getByTestId('sync-badge')).toContainText('Live', { timeout: 30_000 })
   await expect(page.locator('input[aria-label="Project name"]')).toHaveValue('Live test')
 
   // Agent → editor: a command over the API shows up in the open editor.

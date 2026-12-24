@@ -6,6 +6,9 @@ import { readFileSync } from 'node:fs'
 async function exportWith(page: Page, format: string, motionBlur: string, out: string) {
   await page.getByTestId('open-export').click()
   const dialog = page.getByRole('dialog')
+  // The export must see the transparent background chosen in the inspector (a lost edit used to
+  // surface only later, as a WebM without alpha).
+  await expect(dialog.getByText('Transparent background is preserved', { exact: false })).toBeVisible()
   const selects = dialog.locator('select')
   await selects.nth(0).selectOption(format)
   await selects.nth(1).selectOption('0.5')
@@ -18,6 +21,9 @@ async function exportWith(page: Page, format: string, motionBlur: string, out: s
 }
 
 test('transparent background: WebM keeps alpha, PNG sequence has every frame', async ({ page }, info) => {
+  // A WebM with 4× motion blur plus a PNG sequence, rendered without a GPU on CI: 2.4 min measured
+  // (run 50663075565), too close to the 3 min default.
+  test.setTimeout(300_000)
   await page.goto('/')
   await page.evaluate(() => indexedDB.deleteDatabase('unicali-mockups'))
   await page.reload()

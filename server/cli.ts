@@ -35,7 +35,7 @@ Capture (material from a running app)
   capture take <sid> <projectId> <take.json>
   capture close <sid>
   export <id> [--format mp4|webm|png] [--scale 1] [--fps 30] [--quality high]
-              [--motion-blur 1] [--out /abs/path.mp4] [--overwrite]
+              [--motion-blur 1] [--allow-silent] [--out /abs/path.mp4] [--overwrite]
 
 Environment: UNICALI_HOME (workspace, default ~/UnicaliMockups), UNICALI_PORT (5299),
              UNICALI_CHROME (Chrome/Chromium executable for headless rendering)
@@ -51,7 +51,7 @@ async function main() {
       full: { type: 'boolean' }, device: { type: 'string' }, app: { type: 'string' }, target: { type: 'string' },
       install: { type: 'string' }, label: { type: 'string' }, out: { type: 'string' }, times: { type: 'string' },
       width: { type: 'string' }, format: { type: 'string' }, scale: { type: 'string' }, fps: { type: 'string' },
-      quality: { type: 'string' }, 'motion-blur': { type: 'string' }, overwrite: { type: 'boolean' },
+      quality: { type: 'string' }, 'motion-blur': { type: 'string' }, overwrite: { type: 'boolean' }, 'allow-silent': { type: 'boolean' },
     },
   })
   const print = (v: unknown) => console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 2))
@@ -135,6 +135,7 @@ async function main() {
           fps: o.fps ? Number(o.fps) : undefined,
           quality: o.quality as 'standard' | 'high' | 'max' | undefined,
           motionBlur: o['motion-blur'] ? Number(o['motion-blur']) : undefined,
+          allowSilent: o['allow-silent'] ? true : undefined,
           outputPath: o.out ? resolve(o.out) : undefined,
           overwrite: o.overwrite,
         }))

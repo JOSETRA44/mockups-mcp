@@ -36,6 +36,23 @@ Bitrate = width × height × fps × bits-per-pixel (standard 0.12, high 0.24, ma
 Audio from the screen recording is copied without re-encoding when the container supports the
 codec (AAC/Opus in MP4; Opus/Vorbis in WebM).
 
+### Sound and missing encoders
+
+The soundtrack (song + optional recording audio) is AAC in MP4 and Opus in WebM, encoded by the
+browser's WebCodecs. Chrome/Chromium on Linux has no AAC encoder. The exporter decides this
+**before rendering a frame** (`src/export/audioPlan.ts`):
+
+| Project has sound | Encoder | `allowSilent` | Result |
+|---|---|---|---|
+| no | any | any | export; no audio track, no warning |
+| yes | yes | any | audio track (`audio: "aac"` / `"opus"`) |
+| yes | no | false (default) | **fails** with `NO_AUDIO_ENCODER` (HTTP 409 `CONFLICT` on the API) |
+| yes | no | true | file without sound, `silent: true` and a `warning` in the result |
+
+The editor shows the same thing in the export dialog and keeps *Export* disabled until the user
+switches to WebM or accepts a silent file. Only `allowSilent` can produce a silent file for a
+project that has sound. CLI: `unicali export <id> --allow-silent`.
+
 ## Colour
 
 The renderer uses Khronos PBR Neutral tone mapping, so device materials roll off highlights

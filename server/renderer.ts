@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs'
 import { chromium, type Browser, type Page } from 'playwright-core'
+import { NO_AUDIO_ENCODER } from '../src/export/audioPlan'
+import { UnicaliError } from './errors'
 import type { MediaExtras } from './workspace'
 
 export interface FramesRequest {
@@ -16,6 +18,8 @@ export interface ExportRequest {
   quality: 'standard' | 'high' | 'max'
   motionBlur: number
   includeAudio: boolean
+  /** Accept a file without sound when the browser cannot encode the soundtrack codec. */
+  allowSilent?: boolean
 }
 
 /**
@@ -90,10 +94,15 @@ export class Renderer {
     return this.run(
       (page) =>
         page.evaluate(([id, r, url]) => (window as any).unicaliRender.export(id, r, url), [projectId, req, uploadUrl] as const) as Promise<{
-          filename: string; codec: string; frames: number; seconds: number; bytes: number
+          filename: string; codec: string; audio: string | null; silent: boolean; frames: number; seconds: number; bytes: number
         }>,
       30 * 60_000,
-    )
+    ).catch((err: Error) => {
+      // The page can only fail with a string; give the caller a typed 409 they can act on.
+      const at = err.message.indexOf(NO_AUDIO_ENCODER)
+      if (at < 0) throw err
+      throw new UnicaliError('CONFLICT', err.message.slice(at).split('\n')[0])
+    })
   }
 
   /** Palette (images/videos) or beat analysis (songs) for a stored asset, computed in Chrome. */

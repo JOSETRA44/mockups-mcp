@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, X } from 'lucide-react'
 import {
-  exportProject, exportSupport, outputSize, type ExportFormat, type ExportOptions, type ExportQuality,
+  canEncodeSoundtrack, exportProject, exportSupport, previewSoundtrack, outputSize, type ExportFormat, type ExportOptions, type ExportQuality,
   type ExportResult,
 } from '@/export/exporter'
 import { useEditor } from '@/state/editor'
@@ -32,6 +32,19 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     includeAudio: true,
   })
   const [toDisk, setToDisk] = useState(false)
+  // Sound the browser cannot encode (AAC for MP4 on Chrome/Chromium for Linux) is never dropped
+  // silently: the user sees it here, and must accept a silent file or pick another format.
+  const [allowSilent, setAllowSilent] = useState(false)
+  const [audioCheck, setAudioCheck] = useState<{ wanted: boolean; canEncode: boolean; webmOk: boolean; codec: string } | null>(null)
+  useEffect(() => {
+    let live = true
+    setAudioCheck(null)
+    void Promise.all([previewSoundtrack(project, opts), canEncodeSoundtrack('webm')]).then(([p, webmOk]) => {
+      if (live) setAudioCheck({ wanted: p.wanted, canEncode: p.canEncode, webmOk, codec: (p.codec ?? '').toUpperCase() })
+    })
+    return () => { live = false }
+  }, [project, opts.format, opts.includeAudio])
+  const noEncoder = !!audioCheck && audioCheck.wanted && !audioCheck.canEncode
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const abortRef = useRef<AbortController | null>(null)
   const size = outputSize(project, opts.scale)
@@ -61,7 +74,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     try {
       const result = await exportProject(
         project,
-        { ...opts, fileHandle: opts.format === 'png' ? undefined : fileHandle },
+        { ...opts, allowSilent: noEncoder && allowSilent, fileHandle: opts.format === 'png' ? undefined : fileHandle },
         { signal: ac.signal, onProgress: (done, total) => setPhase({ kind: 'running', done, total }) },
       )
       const url = result.blob ? URL.createObjectURL(result.blob) : null
@@ -133,6 +146,16 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           {support.saveToDisk && opts.format !== 'png' && (
             <Toggle label={t('export.saveToDisk')} value={toDisk} onChange={setToDisk} />
           )}
+          {noEncoder && (
+            <div className="space-y-2 rounded-md border border-amber-400/40 bg-amber-400/10 p-2.5 text-xs text-amber-100" role="alert" data-testid="export-no-audio-encoder">
+              <p className="font-semibold">{t('export.noAudioTitle', { codec: audioCheck?.codec, format: opts.format.toUpperCase() })}</p>
+              <p>{t(opts.format === 'mp4' ? 'export.noAudioMp4' : 'export.noAudioWebm')}</p>
+              {opts.format === 'mp4' && audioCheck?.webmOk && (
+                <Button variant="outline" onClick={() => setOpts({ ...opts, format: 'webm' })} data-testid="export-switch-webm">{t('export.noAudioSwitch')}</Button>
+              )}
+              <Toggle label={t('export.noAudioSilent', { format: opts.format.toUpperCase() })} value={allowSilent} onChange={setAllowSilent} />
+            </div>
+          )}
           {transparent && <p className="text-[11px] text-ink-400">{t('export.transparentHint')}</p>}
           <p className="text-[11px] tabular-nums text-ink-400">
             {size.width}×{size.height} · {opts.fps} fps · {Math.round(project.settings.duration * opts.fps)} frames
@@ -149,6 +172,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           {phase.kind === 'done' && (
             <div className="rounded-md bg-emerald-500/10 p-2 text-xs text-emerald-200" data-testid="export-done">
               {t('export.done', { seconds: phase.result.seconds.toFixed(1), frames: phase.result.frames, codec: phase.result.codec })}
+              {phase.result.silent && <span className="block text-amber-200" data-testid="export-done-silent">{t('export.silentDone', { codec: audioCheck?.codec ?? '' })}</span>}
             </div>
           )}
           {phase.kind === 'error' && (
@@ -167,7 +191,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               <Download size={14} /> {t('export.download')}
             </Button>
           )}
-          <Button variant="primary" onClick={run} disabled={running || (!support.webcodecs && opts.format !== 'png')} className="min-w-24">
+          <Button variant="primary" onClick={run} disabled={running || (!support.webcodecs && opts.format !== 'png') || (noEncoder && !allowSilent)} className="min-w-24">
             {t('export.start')}
           </Button>
         </footer>

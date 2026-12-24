@@ -87,7 +87,7 @@ export class UnicaliClient {
   captureClose(sessionId: string) { return this.req<{ ok: true }>('DELETE', `/api/capture/sessions/${sessionId}`) }
   captureSessions() { return this.req<{ sessions: { sessionId: string }[] }>('GET', '/api/capture/sessions') }
   export(id: string, req: Partial<ExportRequest> & { outputPath?: string; overwrite?: boolean }) {
-    return this.req<{ path: string; filename: string; codec: string; frames: number; seconds: number; bytes: number; format: string }>('POST', `/api/projects/${id}/export`, req)
+    return this.req<{ path: string; filename: string; codec: string; audio: string | null; silent: boolean; warning?: string; frames: number; seconds: number; bytes: number; format: string }>('POST', `/api/projects/${id}/export`, req)
   }
 }
 

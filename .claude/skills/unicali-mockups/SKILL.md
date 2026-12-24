@@ -51,7 +51,9 @@ project live in the browser editor (URL from `create_project` / `unicali_status`
    `kind`, `yaw/pitch`, `move`, `transition`. Re-run `fit_to_music` after changing lengths.
    `apply_look` to change the mood. `undo` reverts your last change.
 6. **Export**: `export_video` (mp4 for social/ads; webm/png for transparency). The song is mixed
-   in with its fades. Report the path. Draft with `scale: 0.5` if you only need to check timing.
+   in with its fades. If the browser cannot encode the audio (Chrome on Linux has no AAC),
+   the export fails with `NO_AUDIO_ENCODER` instead of writing a silent file: switch to WebM
+   for sound, or pass `allowSilent: true` only when a silent MP4 is really wanted. Report the path. Draft with `scale: 0.5` if you only need to check timing.
 
 ## From a script to shots
 

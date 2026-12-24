@@ -138,7 +138,7 @@ the editor works on its own origin and through the `npm run dev` proxy.
 | `DELETE /api/capture/sessions/:sid` | restore the device and close |
 | `POST /api/projects/:id/material` | `{ assetIds? }` → `image/png` review sheet |
 | `POST /api/projects/:id/frames` | `{ times?, width?, columns?, labels?, outputPath? }` → `image/png` |
-| `POST /api/projects/:id/export` | `{ format, scale, fps, quality, motionBlur, includeAudio, outputPath?, overwrite? }` → `{ path, codec, frames, seconds, bytes }` |
+| `POST /api/projects/:id/export` | `{ format, scale, fps, quality, motionBlur, includeAudio, allowSilent?, outputPath?, overwrite? }` → `{ path, codec, audio, silent, warning?, frames, seconds, bytes }`; `409 CONFLICT` "NO_AUDIO_ENCODER" when the project has sound the browser cannot encode and `allowSilent` is not set |
 | `WS /api/live?project=:id&client=:cid` | server → `{type:"snapshot", project, revision, origin}`; client → `{type:"put", project}` |
 
 ## 5. Workspace layout

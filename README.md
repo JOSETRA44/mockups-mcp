@@ -16,8 +16,8 @@ What it does:
   Android app (phone or emulator) or a web page. Or drop in your own files.
 - **Tell the story as shots**: hero, focus on a feature, angle, orbit.
 - **Fit it to music**: tempo, bars and sections are detected, and shot changes land on them.
-- **Pick a look**, preview in real time, export MP4 (H.264 with the song), WebM with
-  transparency, or a PNG sequence.
+- **Pick a look**, preview in real time, export MP4 (H.264, with the song where the browser can
+  encode AAC; see *Export* below), WebM with transparency, or a PNG sequence.
 
 ## Requirements
 
@@ -109,7 +109,20 @@ DNS rebinding), so a website open in your browser cannot use it.
 5. **Look**: one-click moods in *Scene*, including **Match media** (from your screenshot's colours).
 6. **Motions** (entrances, floating, spins) and **keyframes** remain available for full control;
    **Key camera here** builds free camera paths, and shots can be baked to keyframes.
-7. **Export**: MP4 (H.264 + AAC with the song), WebM (alpha) or PNG sequence; up to 2×, motion blur.
+7. **Export**: MP4 (H.264 + AAC with the song), WebM (VP9 + Opus, alpha) or PNG sequence; up to 2×, motion blur.
+   Sound depends on the browser's encoder, not on Unicali:
+
+   | Browser | MP4 with sound (AAC) | WebM with sound (Opus) |
+   |---|---|---|
+   | Chrome on Windows / macOS, Edge, Safari | yes | Chrome/Edge yes; Safari: check the dialog |
+   | Chrome / Chromium on Linux | **no** (no AAC encoder) | yes |
+
+   Unicali never writes a silent MP4 by accident. If the project has a song (or recording audio)
+   and the browser cannot encode AAC, the export dialog warns before you start and offers
+   *Switch to WebM* or an explicit *Export MP4 without sound anyway*; `export_video` fails with
+   `NO_AUDIO_ENCODER` unless called with `allowSilent: true` (then the result says `silent: true`
+   and carries a warning). The table is what we expect from each vendor, only Chrome on Linux is
+   covered by our tests; the dialog is the authority for your browser.
 
 Shortcuts: Space play/pause · ←/→ frame step (Shift = 1 s) · Home/End · Ctrl+Z / Ctrl+Shift+Z · Delete removes a clip.
 

@@ -18,6 +18,12 @@ A human can watch and edit the same project live in the browser while the agent 
 (approve it the first time). The project skill `.claude/skills/unicali-mockups` teaches Claude
 the workflow.
 
+The skill is a router: it sends the agent to the reference it needs and ends with a numbered
+**contract** (never a silent MP4, look before exporting, restore capture devices, loopback only…).
+Every contract rule cites the tool, command, code or test that makes it checkable, and
+`server/skillContract.test.ts` fails if a citation stops existing. On a new machine, or when
+anything fails for environment reasons, start with `node bin/unicali.mjs doctor` ([doctor.md](doctor.md)).
+
 **Claude Code, anywhere:**
 ```bash
 claude mcp add unicali -- node "<repo>/bin/unicali.mjs" mcp
@@ -89,6 +95,7 @@ create_project → import_media(screenshot) → import_media(song)
 
 ```bash
 node bin/unicali.mjs help                      # or: npm run unicali -- help
+node bin/unicali.mjs doctor [--json]           # environment check with a Fix per problem (read-only)
 node bin/unicali.mjs new --name "Promo" --template feature-zoom
 node bin/unicali.mjs import <id> ~/Desktop/home.png
 node bin/unicali.mjs exec <id> set_background '{"kind":"gradient","color":"#0b1f3a","color2":"#2f6bff"}'
@@ -160,5 +167,5 @@ stopped (a running server keeps its in-memory copy).
 |---|---|---|
 | `UNICALI_HOME` | `~/UnicaliMockups` | workspace folder |
 | `UNICALI_PORT` | `5299` | server port (127.0.0.1 only) |
-| `UNICALI_CHROME` | Chrome channel | Chrome/Chromium executable for headless rendering |
+| `UNICALI_CHROME` | Chrome channel, then Playwright's Chromium | Chrome/Chromium executable for headless rendering |
 | `UNICALI_DEV` | `0` | `1` serves the editor through Vite (HMR) |

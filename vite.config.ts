@@ -1,11 +1,25 @@
 /// <reference types="vitest/config" />
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
+import { BUILD_INFO_FILE, sourceFingerprint } from './server/buildInfo.ts'
+
+const root = fileURLToPath(new URL('.', import.meta.url))
+
+/** Records which sources dist/ was built from; the server refuses to serve a stale dist/. */
+const buildInfo = (): Plugin => ({
+  name: 'unicali-build-info',
+  apply: 'build',
+  closeBundle() {
+    writeFileSync(join(root, 'dist', BUILD_INFO_FILE), JSON.stringify({ fingerprint: sourceFingerprint(root), builtAt: new Date().toISOString() }, null, 2))
+  },
+})
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), buildInfo()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     rollupOptions: {

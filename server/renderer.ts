@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
-import { chromium, type Browser, type Page } from 'playwright-core'
+import type { Browser, Page } from 'playwright-core'
+import { launchChrome } from './chrome'
 import { NO_AUDIO_ENCODER } from '../src/export/audioPlan'
 import { UnicaliError } from './errors'
 import type { MediaExtras } from './workspace'
@@ -37,19 +37,7 @@ export class Renderer {
 
   private launch(): Promise<Browser> {
     if (!this.browser) {
-      const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader']
-      this.browser = (async () => {
-        const explicit = process.env.UNICALI_CHROME
-        if (explicit) return chromium.launch({ executablePath: explicit, headless: true, args })
-        try {
-          // Real Chrome ships the proprietary H.264 encoder that MP4 export needs.
-          return await chromium.launch({ channel: 'chrome', headless: true, args })
-        } catch {
-          const bundled = chromium.executablePath()
-          if (bundled && existsSync(bundled)) return chromium.launch({ headless: true, args })
-          throw new Error('No Chrome found. Install Google Chrome, or set UNICALI_CHROME to a Chromium executable.')
-        }
-      })().catch((err) => {
+      this.browser = launchChrome().catch((err) => {
         this.browser = null
         throw err
       })

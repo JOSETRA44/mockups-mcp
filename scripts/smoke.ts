@@ -19,6 +19,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { COMMANDS } from '../src/core/commands'
+import { distState } from '../server/buildInfo'
 import { TEMPLATES } from '../src/core/commands/templates'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -130,8 +131,12 @@ async function main() {
     const page = await fetch(`${base}/`)
     const html = await page.text()
     check('http: the editor page is served', page.ok && /text\/html/.test(page.headers.get('content-type') ?? '') && html.includes('<div id="root">'), page.status)
-    if (existsSync(join(ROOT, 'dist', 'index.html'))) {
+    const built = distState(ROOT)
+    if (built.kind === 'fresh') {
       check('http: it is the built editor from dist/ (not the Vite dev server)', /\/assets\/[\w-]+\.js/.test(html) && !html.includes('/@vite/client'))
+    } else if (built.kind === 'stale') {
+      // A dist/ from other sources must not be served: the headless renderer would run old export code.
+      check(`http: a stale dist/ is not served (${built.reason})`, html.includes('/@vite/client'))
     }
     const csrf = await fetch(`${base}/api/projects`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'text/plain' }, body: '{"name":"x"}' })
     check('http: a request from a foreign web origin is refused (403)', csrf.status === 403, csrf.status)

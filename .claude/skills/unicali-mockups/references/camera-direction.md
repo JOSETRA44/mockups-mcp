@@ -34,6 +34,22 @@ them instead of copying numbers.
 | Orbit | `camera-orbit` (arc 40–90° for ads; 360 only for hardware showcases) |
 | Ambient life during holds | `floating` on the device (stacks with everything) |
 
+## From a script to shots
+
+Turn each line of the script into one shot. Examples:
+
+| Script line | Shot |
+|---|---|
+| "Meet Budget" / opening | `angle` (or `wide`), 1–2 bars |
+| "See your balance at a glance" | `focus` on the balance card, `move: "drift"` |
+| "Send money in one tap" | `focus` on the button, `transition: 0.4` (quick) |
+| "Your money, simplified" / ending | `hero`, `move: "push"` |
+
+Get regions from the detected blocks (`get_project` → `assets[].regions`, top to bottom) or by
+looking at the screenshot yourself (UV from the top-left). Full-width UI wants `w: 0.95`;
+`size` = the element height plus a little margin. Give each shot about 2 bars (≈ 4 s at
+120 BPM); `fit_to_music` will round to bars and phrases.
+
 ## Shots first, paths for special cases
 
 Prefer **shots** (`set_shots`, `create_storyboard`, `update_shot`): they describe what is framed,

@@ -14,6 +14,7 @@ npm run test:e2e     # Playwright in real Chrome: export, MCP, live sync (slower
 npm run typecheck    # tsc -b over app, server, scripts, pure core (no DOM/Node types) and tests
 npm run lint         # oxlint
 npm run smoke        # bin/unicali.mjs end to end: CLI + MCP over stdio, no browser (after build: also dist/)
+node bin/unicali.mjs doctor   # this machine: Node, Chrome + encoders, workspace, port, dist/, skill, adb
 npm run docs         # regenerate docs/reference/* and the skill's references from code
 ```
 
@@ -58,6 +59,8 @@ a new `project-vN.json` fixture (old fixtures are never edited).
 | A device | `src/core/devices/registry.ts` (+ a builder in `src/engine/devices/` for new shapes) | |
 | An HTTP route | `server/http.ts`, client method in `server/client.ts` | |
 | An MCP tool that is not a command | `server/mcp.ts` (uses the client only) | extend `e2e/mcp.spec.ts` |
+| A rule for agents using Unicali | `## Contract` in `.claude/skills/unicali-mockups/SKILL.md`, citing a `tool:`/`cli:`/`npm:`/`file:`/`code:`/`test:` that checks it | `npm test` (`server/skillContract.test.ts` resolves every citation) |
+| A doctor check | `server/doctor.ts` (read-only: no installs, no writes, no device contact) with a `Fix:` | `server/doctor.test.ts`, docs/doctor.md |
 | A capture source (iOS, desktop…) | implement `CaptureSource`/`CaptureSession` in `server/capture/<kind>/`, register in `hub.ts` | follow `e2e/capture.spec.ts` (web source runs without devices) |
 
 Details and examples: `docs/extending.md`.

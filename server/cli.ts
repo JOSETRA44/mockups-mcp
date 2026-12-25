@@ -9,6 +9,11 @@ const HELP = `unicali — animated 3D device mockups (editor server, MCP server 
 
 Usage: unicali <command> [options]
 
+Setup
+  doctor [--json] [--no-browser]    Check this machine (Node, Chrome + encoders, workspace, port,
+                                    build, skill, adb) and print a Fix for each problem. Read-only;
+                                    exit code 1 when something blocks working
+
 Server
   serve [--port N] [--dev]          Start the editor + API at http://127.0.0.1:5299
   mcp                               Run the MCP server on stdio (for Claude Code, Codex, ...)
@@ -52,12 +57,24 @@ async function main() {
       install: { type: 'string' }, label: { type: 'string' }, out: { type: 'string' }, times: { type: 'string' },
       width: { type: 'string' }, format: { type: 'string' }, scale: { type: 'string' }, fps: { type: 'string' },
       quality: { type: 'string' }, 'motion-blur': { type: 'string' }, overwrite: { type: 'boolean' }, 'allow-silent': { type: 'boolean' },
+      json: { type: 'boolean' }, 'no-browser': { type: 'boolean' },
     },
   })
   const print = (v: unknown) => console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 2))
 
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') return print(HELP)
 
+  if (cmd === 'doctor') {
+    // Before connect(): the doctor must not start a server or touch the workspace.
+    const { formatReport, probeBrowser, runDoctor } = await import('./doctor')
+    const report = await runDoctor({
+      root: APP_ROOT, env: process.env, nodeVersion: process.versions.node, platform: process.platform,
+      probe: o['no-browser'] ? null : probeBrowser,
+    })
+    print(o.json ? report : formatReport(report))
+    process.exitCode = report.ok ? 0 : 1
+    return
+  }
   if (cmd === 'serve') {
     const { startServer } = await import('./http')
     const server = await startServer(loadConfig({ port: o.port ? Number(o.port) : undefined, dev: o.dev || undefined }))

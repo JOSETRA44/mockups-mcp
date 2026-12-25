@@ -4,9 +4,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 /** Locates the Android SDK tools: env vars, the standard per-user SDK, then PATH. */
-function sdkRoots() {
-  const roots = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT]
-  if (process.platform === 'win32') roots.push(join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Android', 'Sdk'))
+function sdkRoots(env: NodeJS.ProcessEnv = process.env) {
+  const roots = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT]
+  if (process.platform === 'win32') roots.push(join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Android', 'Sdk'))
   else if (process.platform === 'darwin') roots.push(join(homedir(), 'Library', 'Android', 'sdk'))
   else roots.push(join(homedir(), 'Android', 'Sdk'))
   return roots.filter((r): r is string => !!r && existsSync(r))
@@ -14,8 +14,8 @@ function sdkRoots() {
 
 const exe = (name: string) => (process.platform === 'win32' ? `${name}.exe` : name)
 
-export function findTool(sub: 'platform-tools' | 'emulator', name: string): string {
-  for (const root of sdkRoots()) {
+export function findTool(sub: 'platform-tools' | 'emulator', name: string, env: NodeJS.ProcessEnv = process.env): string {
+  for (const root of sdkRoots(env)) {
     const p = join(root, sub, exe(name))
     if (existsSync(p)) return p
   }

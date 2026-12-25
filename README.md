@@ -22,8 +22,9 @@ What it does:
 ## Requirements
 
 - **Node.js 22.12 or newer** (CI runs on Node 22 and 24).
-- **Google Chrome**, used for rendering frames and exporting video. To use another
-  Chrome/Chromium build, set `UNICALI_CHROME` to its executable.
+- **Google Chrome**, used for rendering frames and exporting video. Without it Unicali falls back
+  to Playwright's Chromium (`npx playwright install chromium`); to use another build, set
+  `UNICALI_CHROME` to its executable.
 - Optional, for Android capture: the Android SDK platform tools (`adb`), found through
   `ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default SDK folder or your `PATH`.
 
@@ -36,7 +37,17 @@ git clone https://github.com/JOSETRA44/mockups-mcp.git
 cd mockups-mcp
 npm install
 npm run build          # optional: serve the built editor (otherwise it is compiled on the fly)
+node bin/unicali.mjs doctor   # checks this machine and prints a Fix for each problem
 ```
+
+`doctor` (read-only, `--json` for agents) checks Node, the browser used for export and which
+encoders it really has (H.264, AAC, Opus, WebGL2), the workspace, the port, whether `dist/` matches
+the sources, the agent skill and `adb`. It exits with 1 when something blocks working, 0 when there
+are only warnings. See [docs/doctor.md](docs/doctor.md).
+
+`npm run build` records a fingerprint of the sources in `dist/`; the server only serves `dist/`
+while it matches, and serves the current sources through Vite otherwise (with a warning), so a
+build left over from an older checkout is never used for exports.
 
 ## Use it
 
@@ -131,6 +142,7 @@ Shortcuts: Space play/pause · ←/→ frame step (Shift = 1 s) · Home/End · C
 | Doc | What's inside |
 |---|---|
 | [docs/agents.md](docs/agents.md) | MCP setup, tools, CLI, HTTP API, workspace layout |
+| [docs/doctor.md](docs/doctor.md) | `unicali doctor`: what it checks, its limits, reproducible broken setups |
 | [docs/architecture.md](docs/architecture.md) | Layers, document model, evaluation, sync, scaling plan |
 | [docs/export.md](docs/export.md) | Why offline WebCodecs export, formats, colour, performance |
 | [docs/extending.md](docs/extending.md) | Add presets, commands, templates, devices, node types |

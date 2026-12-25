@@ -17,6 +17,7 @@ import { Renderer, type ExportRequest } from './renderer'
 import { CaptureHub } from './capture/hub'
 import { StepSchema } from '../src/core/capture/steps'
 import { Workspace } from './workspace'
+import { distState } from './buildInfo'
 import { UnicaliError } from './errors'
 import { browserAccessDenial } from './access'
 import { parseRange } from './range'
@@ -125,18 +126,33 @@ export async function startServer(config: ServerConfig): Promise<UnicaliServer> 
     })
   })
 
-  // Editor assets: Vite middleware in dev (HMR, always fresh), the built dist/ otherwise.
+  // Editor assets: Vite middleware in dev (HMR, always fresh), the built dist/ otherwise — but
+  // only a dist/ built from the current sources. The headless renderer (every MCP/CLI export)
+  // loads render.html from here, so a stale dist/ would run old export code (see buildInfo.ts).
   const dist = join(APP_ROOT, 'dist')
+  const built = distState(APP_ROOT)
   let vite: import('vite').ViteDevServer | null = null
-  if (config.dev || !existsSync(join(dist, 'index.html'))) {
-    const { createServer: createVite } = await import('vite')
-    vite = await createVite({
-      root: APP_ROOT,
-      configFile: join(APP_ROOT, 'vite.config.ts'),
-      server: { middlewareMode: true, ws: { server: http }, forwardConsole: false },
-      appType: 'mpa',
-      logLevel: 'warn',
-    })
+  if (config.dev || built.kind !== 'fresh') {
+    let createVite: typeof import('vite').createServer | null = null
+    try {
+      createVite = (await import('vite')).createServer
+    } catch (err) {
+      if (config.dev || built.kind === 'missing') throw err
+    }
+    if (createVite) {
+      if (!config.dev && built.kind === 'stale') {
+        console.warn(`[unicali] dist/ is stale (${built.reason}): serving the current sources through Vite instead. Run "npm run build" for faster loads.`)
+      }
+      vite = await createVite({
+        root: APP_ROOT,
+        configFile: join(APP_ROOT, 'vite.config.ts'),
+        server: { middlewareMode: true, ws: { server: http }, forwardConsole: false },
+        appType: 'mpa',
+        logLevel: 'warn',
+      })
+    } else {
+      console.warn(`[unicali] dist/ is stale (${built.kind === 'stale' ? built.reason : 'unknown'}) and Vite is not installed: serving it anyway. Run "npm ci && npm run build".`)
+    }
   }
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse) {
